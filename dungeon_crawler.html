@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dungeon Crawler</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #1a1a1a; color: #f0f0f0; min-height: 100vh; display: flex; justify-content: center; padding: 1rem; }
+  #game { width: 100%; max-width: 600px; padding: 1rem 0; }
+  h1 { font-size: 22px; font-weight: 500; text-align: center; margin-bottom: 1rem; color: #EF9F27; letter-spacing: 0.05em; }
+  #top-bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .stat-card { background: #2a2a2a; border-radius: 8px; padding: 8px 14px; min-width: 80px; flex: 1; border: 0.5px solid #444; }
+  .stat-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-val { font-size: 20px; font-weight: 500; margin-top: 2px; }
+  .hp-val { color: #D85A30; }
+  .gold-val { color: #BA7517; }
+  .floor-val { color: #378ADD; }
+  #map-wrap { margin-bottom: 12px; }
+  #map { display: grid; gap: 3px; }
+  .cell { width: 100%; aspect-ratio: 1; border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform 0.1s; border: 0.5px solid transparent; }
+  .cell:hover { transform: scale(1.08); }
+  .cell-fog { background: #111; }
+  .cell-floor { background: #2a2a2a; border-color: #444; }
+  .cell-wall { background: #444; }
+  .cell-player { background: #185FA5; border-color: #378ADD; }
+  .cell-monster { background: #712B13; border-color: #D85A30; }
+  .cell-chest { background: #633806; border-color: #EF9F27; }
+  .cell-stairs { background: #085041; border-color: #1D9E75; }
+  .cell-shop { background: #3C3489; border-color: #7F77DD; }
+  #log { background: #2a2a2a; border-radius: 8px; padding: 10px 14px; height: 100px; overflow-y: auto; font-size: 13px; line-height: 1.7; border: 0.5px solid #444; margin-bottom: 12px; }
+  .log-dmg { color: #D85A30; }
+  .log-gold { color: #BA7517; }
+  .log-heal { color: #1D9E75; }
+  .log-info { color: #378ADD; }
+  .log-lvl { color: #7F77DD; }
+  #actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  #actions button { padding: 10px 6px; font-size: 13px; border-radius: 8px; border: 0.5px solid #555; background: #2a2a2a; color: #f0f0f0; cursor: pointer; transition: background 0.15s; }
+  #actions button:hover { background: #333; }
+  #actions button:disabled { opacity: 0.35; cursor: default; }
+  #combat-wrap { background: #2a2a2a; border-radius: 8px; padding: 12px 14px; border: 0.5px solid #444; display: none; margin-bottom: 12px; }
+  .monster-name { font-weight: 500; font-size: 15px; margin-bottom: 6px; }
+  .hp-bar-wrap { background: #1a1a1a; border-radius: 4px; height: 8px; overflow: hidden; margin-bottom: 10px; }
+  .hp-bar { height: 100%; background: #D85A30; border-radius: 4px; transition: width 0.3s; }
+  #combat-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  #combat-btns button { flex: 1; padding: 9px; font-size: 13px; border-radius: 8px; border: 0.5px solid #555; background: #1a1a1a; color: #f0f0f0; cursor: pointer; }
+  #combat-btns button:hover { background: #333; }
+  #shop-wrap { background: #2a2a2a; border-radius: 8px; padding: 12px 14px; border: 0.5px solid #444; display: none; margin-bottom: 12px; }
+  .shop-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 0.5px solid #444; font-size: 13px; }
+  .shop-item:last-child { border-bottom: none; }
+  .buy-btn { padding: 5px 12px; font-size: 12px; border-radius: 8px; border: 0.5px solid #555; background: #1a1a1a; cursor: pointer; color: #f0f0f0; }
+  .buy-btn:hover { border-color: #EF9F27; color: #BA7517; }
+  #dead-wrap { display: none; text-align: center; padding: 2rem 0; }
+  #dead-wrap h2 { font-size: 22px; margin-bottom: 8px; color: #D85A30; }
+  #dead-wrap p { color: #888; margin-bottom: 16px; font-size: 14px; }
+  #dead-wrap button { padding: 10px 28px; border-radius: 8px; border: 0.5px solid #555; background: #2a2a2a; cursor: pointer; font-size: 14px; color: #f0f0f0; }
+  #dead-wrap button:hover { border-color: #378ADD; color: #378ADD; }
+  .dir-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 4px; justify-content: center; margin-bottom: 12px; }
+  .dir-pad button { width: 44px; height: 44px; border-radius: 8px; border: 0.5px solid #555; background: #2a2a2a; cursor: pointer; font-size: 18px; color: #f0f0f0; display: flex; align-items: center; justify-content: center; }
+  .dir-pad button:hover { background: #333; }
+  .dir-pad .blank { visibility: hidden; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #888; margin-bottom: 12px; }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1>⚔ Dungeon Crawler</h1>
+
+  <div id="top-bar">
+    <div class="stat-card"><div class="stat-label">HP</div><div class="stat-val hp-val" id="s-hp">20/20</div></div>
+    <div class="stat-card"><div class="stat-label">Level</div><div class="stat-val" id="s-lvl">1</div></div>
+    <div class="stat-card"><div class="stat-label">XP</div><div class="stat-val" id="s-xp">0/10</div></div>
+    <div class="stat-card"><div class="stat-label">Gold</div><div class="stat-val gold-val" id="s-gold">0</div></div>
+    <div class="stat-card"><div class="stat-label">Floor</div><div class="stat-val floor-val" id="s-floor">1</div></div>
+    <div class="stat-card"><div class="stat-label">ATK</div><div class="stat-val" id="s-atk">5</div></div>
+  </div>
+
+  <div class="legend">
+    <span>🧙 You</span><span>👺 Monster</span><span>📦 Chest</span><span>🛒 Shop</span><span>⬇ Stairs</span>
+  </div>
+
+  <div id="map-wrap"><div id="map"></div></div>
+
+  <div class="dir-pad" id="dpad">
+    <div class="blank"></div>
+    <button onclick="move(0,-1)">↑</button>
+    <div class="blank"></div>
+    <button onclick="move(-1,0)">←</button>
+    <button onclick="move(0,1)">↓</button>
+    <button onclick="move(1,0)">→</button>
+  </div>
+
+  <div id="log"></div>
+
+  <div id="combat-wrap">
+    <div class="monster-name" id="m-name">Goblin</div>
+    <div style="font-size:12px;color:#888;margin-bottom:6px;" id="m-hp-txt">HP: 8/8</div>
+    <div class="hp-bar-wrap"><div class="hp-bar" id="m-hp-bar" style="width:100%"></div></div>
+    <div id="combat-btns">
+      <button onclick="combatAction('attack')">⚔ Attack</button>
+      <button onclick="combatAction('heavy')">💥 Heavy</button>
+      <button onclick="combatAction('flee')">🏃 Flee</button>
+    </div>
+  </div>
+
+  <div id="shop-wrap">
+    <div style="font-weight:500;margin-bottom:10px;font-size:14px;">🛒 Shop</div>
+    <div id="shop-items"></div>
+    <button onclick="closeShop()" style="margin-top:10px;padding:8px 16px;border-radius:8px;border:0.5px solid #555;background:#1a1a1a;cursor:pointer;font-size:13px;color:#f0f0f0;">Leave shop</button>
+  </div>
+
+  <div id="dead-wrap">
+    <h2>You died.</h2>
+    <p id="dead-msg"></p>
+    <button onclick="initGame()">Play again</button>
+  </div>
+
+  <div id="actions">
+    <button onclick="doRest()">🛌 Rest</button>
+    <button onclick="newFloor()" id="btn-stairs" disabled>⬇ Descend</button>
+    <button onclick="initGame()">🔄 Restart</button>
+  </div>
+</div>
+
+<script>
+const COLS = 10, ROWS = 10;
+let state, combat;
+
+const monsters = [
+  { name:'Goblin', emoji:'👺', hp:8, atk:3, xp:4, gold:[1,4] },
+  { name:'Skeleton', emoji:'💀', hp:12, atk:4, xp:6, gold:[2,5] },
+  { name:'Troll', emoji:'👹', hp:18, atk:6, xp:10, gold:[3,8] },
+  { name:'Dark Mage', emoji:'🧙', hp:14, atk:7, xp:12, gold:[4,10] },
+  { name:'Dragon', emoji:'🐉', hp:30, atk:10, xp:25, gold:[10,20] }
+];
+
+const shopItems = [
+  { name:'Health Potion', emoji:'🧪', cost:8, fn: s => { s.hp = Math.min(s.maxHp, s.hp+15); log('Healed 15 HP.', 'heal'); } },
+  { name:'Sharp Sword', emoji:'⚔️', cost:15, fn: s => { s.atk+=3; log('ATK +3!', 'lvl'); } },
+  { name:'Shield', emoji:'🛡️', cost:12, fn: s => { s.maxHp+=10; s.hp+=10; log('Max HP +10!', 'heal'); } },
+  { name:'Elixir', emoji:'✨', cost:20, fn: s => { s.hp=s.maxHp; log('Full heal!', 'heal'); } }
+];
+
+function rng(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+function initGame(){
+  state = { hp:20, maxHp:20, atk:5, xp:0, xpNext:10, level:1, gold:0, floor:1, px:1, py:1 };
+  combat = null;
+  document.getElementById('dead-wrap').style.display='none';
+  document.getElementById('combat-wrap').style.display='none';
+  document.getElementById('shop-wrap').style.display='none';
+  document.getElementById('dpad').style.display='grid';
+  generateFloor();
+  renderAll();
+  log('Your quest begins. Explore the dungeon!','info');
+}
+
+function generateFloor(){
+  state.map = [];
+  for(let y=0;y<ROWS;y++){
+    state.map.push([]);
+    for(let x=0;x<COLS;x++){
+      state.map[y].push(rng(0,3)===0 && !(x<=1&&y<=1) ? 'wall' : 'floor');
+    }
+  }
+  state.map[1][1]='floor';
+  state.px=1; state.py=1;
+  state.fog = Array.from({length:ROWS},()=>Array(COLS).fill(true));
+  state.entities = {};
+  let placed=0;
+  while(placed<4){
+    let x=rng(2,COLS-2),y=rng(2,ROWS-2);
+    if(state.map[y][x]==='floor'&&!state.entities[`${x},${y}`]){
+      const pool = state.floor>=3?monsters:monsters.slice(0,3);
+      const m = {...pool[rng(0,pool.length-1)]};
+      m.maxHp=m.hp; state.entities[`${x},${y}`]={type:'monster',data:m}; placed++;
+    }
+  }
+  let chests=0;
+  while(chests<2){
+    let x=rng(2,COLS-2),y=rng(2,ROWS-2);
+    if(state.map[y][x]==='floor'&&!state.entities[`${x},${y}`]){
+      state.entities[`${x},${y}`]={type:'chest'}; chests++;
+    }
+  }
+  let sx,sy,tries=0;
+  do{ sx=rng(3,COLS-2);sy=rng(3,ROWS-2);tries++; }while((state.map[sy][sx]!=='floor'||state.entities[`${sx},${sy}`])&&tries<100);
+  state.entities[`${sx},${sy}`]={type:'stairs'};
+  let shopx,shopy,t2=0;
+  do{ shopx=rng(2,COLS-2);shopy=rng(2,ROWS-2);t2++; }while((state.map[shopy][shopx]!=='floor'||state.entities[`${shopx},${shopy}`])&&t2<100);
+  state.entities[`${shopx},${shopy}`]={type:'shop'};
+  revealFog();
+}
+
+function revealFog(){
+  const {px,py,fog}=state;
+  for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){
+    const nx=px+dx,ny=py+dy;
+    if(nx>=0&&nx<COLS&&ny>=0&&ny<ROWS) fog[ny][nx]=false;
+  }
+}
+
+function move(dx,dy){
+  if(combat) return;
+  const nx=state.px+dx, ny=state.py+dy;
+  if(nx<0||nx>=COLS||ny<0||ny>=ROWS) return;
+  if(state.map[ny][nx]==='wall') return;
+  state.px=nx; state.py=ny;
+  revealFog();
+  const key=`${nx},${ny}`;
+  const ent=state.entities[key];
+  if(ent){
+    if(ent.type==='monster'){ startCombat(key,ent.data); }
+    else if(ent.type==='chest'){ openChest(key); }
+    else if(ent.type==='stairs'){ document.getElementById('btn-stairs').disabled=false; log('You found the stairs down!','info'); }
+    else if(ent.type==='shop'){ openShop(); }
+  }
+  renderAll();
+}
+
+function startCombat(key, mData){
+  combat = { key, monster: {...mData, currentHp: mData.hp} };
+  document.getElementById('combat-wrap').style.display='block';
+  document.getElementById('dpad').style.display='none';
+  log(`A wild ${mData.emoji} ${mData.name} attacks!`,'dmg');
+  renderCombat();
+}
+
+function renderCombat(){
+  const m=combat.monster;
+  document.getElementById('m-name').textContent=`${m.emoji} ${m.name}`;
+  document.getElementById('m-hp-txt').textContent=`HP: ${m.currentHp}/${m.maxHp}`;
+  document.getElementById('m-hp-bar').style.width=Math.max(0,(m.currentHp/m.maxHp*100))+'%';
+}
+
+function combatAction(action){
+  if(!combat) return;
+  const m=combat.monster;
+  if(action==='flee'){
+    if(Math.random()<0.5){
+      combat=null;
+      document.getElementById('combat-wrap').style.display='none';
+      document.getElementById('dpad').style.display='grid';
+      log('You fled!','info');
+    } else {
+      const dmg=rng(1,m.atk);
+      state.hp-=dmg;
+      log(`Failed to flee! ${m.name} hits you for ${dmg}.`,'dmg');
+      if(state.hp<=0){ die(); return; }
+    }
+    renderAll(); return;
+  }
+  let pdmg = action==='heavy' ? rng(state.atk, state.atk*2) : rng(Math.ceil(state.atk*0.7), state.atk);
+  if(action==='heavy'&&Math.random()<0.2){ log('Heavy attack missed!','dmg'); }
+  else {
+    m.currentHp -= pdmg;
+    log(`You hit ${m.name} for ${pdmg} damage.`,'');
+  }
+  if(m.currentHp<=0){
+    const xp=m.xp, gold=rng(m.gold[0],m.gold[1]);
+    state.xp+=xp; state.gold+=gold;
+    log(`${m.name} defeated! +${xp}XP +${gold}G`,'gold');
+    delete state.entities[combat.key];
+    combat=null;
+    document.getElementById('combat-wrap').style.display='none';
+    document.getElementById('dpad').style.display='grid';
+    checkLevelUp();
+    renderAll(); return;
+  }
+  const mdmg=rng(1,m.atk);
+  state.hp-=mdmg;
+  log(`${m.name} hits you for ${mdmg}.`,'dmg');
+  if(state.hp<=0){ die(); return; }
+  renderCombat();
+  renderAll();
+}
+
+function openChest(key){
+  const gold=rng(3,12+state.floor*2);
+  const heal=rng(0,1)?rng(3,8):0;
+  state.gold+=gold;
+  if(heal){ state.hp=Math.min(state.maxHp,state.hp+heal); log(`Chest: +${gold}G +${heal}HP!`,'gold'); }
+  else { log(`Chest: +${gold}G!`,'gold'); }
+  delete state.entities[key];
+}
+
+function openShop(){
+  document.getElementById('shop-wrap').style.display='block';
+  document.getElementById('dpad').style.display='none';
+  const el=document.getElementById('shop-items');
+  el.innerHTML='';
+  shopItems.forEach((item,i)=>{
+    const cost=item.cost+Math.floor(state.floor/2)*2;
+    const div=document.createElement('div');
+    div.className='shop-item';
+    div.innerHTML=`<span>${item.emoji} ${item.name}</span><button class="buy-btn" onclick="buyItem(${i},${cost})">${cost}G</button>`;
+    el.appendChild(div);
+  });
+}
+
+function buyItem(i, cost){
+  if(state.gold<cost){ log('Not enough gold!','dmg'); return; }
+  state.gold-=cost; shopItems[i].fn(state); renderAll();
+}
+
+function closeShop(){
+  document.getElementById('shop-wrap').style.display='none';
+  document.getElementById('dpad').style.display='grid';
+}
+
+function checkLevelUp(){
+  while(state.xp>=state.xpNext){
+    state.xp-=state.xpNext; state.level++;
+    state.xpNext=Math.floor(state.xpNext*1.5);
+    state.atk+=2; state.maxHp+=8; state.hp=Math.min(state.maxHp,state.hp+8);
+    log(`LEVEL UP! Now level ${state.level}. ATK+2, HP+8!`,'lvl');
+  }
+}
+
+function doRest(){
+  if(combat){ log("Can't rest in combat!",'dmg'); return; }
+  const h=Math.floor(state.maxHp*0.25);
+  state.hp=Math.min(state.maxHp,state.hp+h);
+  log(`Rested. Recovered ${h} HP.`,'heal');
+  renderAll();
+}
+
+function newFloor(){
+  state.floor++;
+  document.getElementById('btn-stairs').disabled=true;
+  log(`Descending to floor ${state.floor}...`,'info');
+  generateFloor();
+  renderAll();
+}
+
+function die(){
+  document.getElementById('combat-wrap').style.display='none';
+  document.getElementById('dpad').style.display='none';
+  document.getElementById('dead-wrap').style.display='block';
+  document.getElementById('dead-msg').textContent=`You reached floor ${state.floor} and collected ${state.gold} gold.`;
+  combat=null;
+}
+
+function log(msg, type=''){
+  const el=document.getElementById('log');
+  const p=document.createElement('p');
+  p.className = type?`log-${type}`:'';
+  p.textContent=msg;
+  el.appendChild(p);
+  el.scrollTop=el.scrollHeight;
+}
+
+function renderAll(){
+  renderMap(); renderStats();
+}
+
+function renderMap(){
+  const mapEl=document.getElementById('map');
+  const cellSize = Math.floor((Math.min(580, window.innerWidth-32)-COLS*3)/COLS);
+  mapEl.style.gridTemplateColumns=`repeat(${COLS},${cellSize}px)`;
+  mapEl.innerHTML='';
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      const div=document.createElement('div');
+      div.className='cell';
+      div.style.width=cellSize+'px';
+      div.style.height=cellSize+'px';
+      div.style.fontSize=Math.floor(cellSize*0.55)+'px';
+      if(state.fog[y][x]){ div.classList.add('cell-fog'); }
+      else if(x===state.px&&y===state.py){ div.classList.add('cell-player'); div.textContent='🧙'; }
+      else if(state.map[y][x]==='wall'){ div.classList.add('cell-wall'); }
+      else {
+        const ent=state.entities[`${x},${y}`];
+        if(ent){
+          if(ent.type==='monster'){ div.classList.add('cell-monster'); div.textContent=ent.data.emoji; }
+          else if(ent.type==='chest'){ div.classList.add('cell-chest'); div.textContent='📦'; }
+          else if(ent.type==='stairs'){ div.classList.add('cell-stairs'); div.textContent='⬇'; }
+          else if(ent.type==='shop'){ div.classList.add('cell-shop'); div.textContent='🛒'; }
+        } else { div.classList.add('cell-floor'); }
+      }
+      mapEl.appendChild(div);
+    }
+  }
+}
+
+function renderStats(){
+  const s=state;
+  document.getElementById('s-hp').textContent=`${s.hp}/${s.maxHp}`;
+  document.getElementById('s-lvl').textContent=s.level;
+  document.getElementById('s-xp').textContent=`${s.xp}/${s.xpNext}`;
+  document.getElementById('s-gold').textContent=s.gold;
+  document.getElementById('s-floor').textContent=s.floor;
+  document.getElementById('s-atk').textContent=s.atk;
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowUp') move(0,-1);
+  else if(e.key==='ArrowDown') move(0,1);
+  else if(e.key==='ArrowLeft') move(-1,0);
+  else if(e.key==='ArrowRight') move(1,0);
+});
+
+initGame();
+</script>
+</body>
+</html>
